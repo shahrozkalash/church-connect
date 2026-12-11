@@ -1,0 +1,59 @@
+name: Build Church Connect APK
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: church-connect
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@v4
+
+      - name: Unpack the source
+        working-directory: .
+        run: unzip -o church-connect-source-1.0.2.zip
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter 3.32.8
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.32.8'
+          channel: stable
+          cache: true
+
+      - name: Fetch Gradle wrapper
+        if: ${{ hashFiles('church-connect/android/gradlew') == '' }}
+        run: |
+          cd android
+          curl -fsSL -o gradlew https://raw.githubusercontent.com/gradle/gradle/v8.10.2/gradlew
+          curl -fsSL -o gradlew.bat https://raw.githubusercontent.com/gradle/gradle/v8.10.2/gradlew.bat
+          curl -fsSL -o gradle/wrapper/gradle-wrapper.jar https://raw.githubusercontent.com/gradle/gradle/v8.10.2/gradle/wrapper/gradle-wrapper.jar
+          chmod +x gradlew
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+
+      - name: Run tests
+        run: flutter test
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: church-connect-apk
+          path: church-connect/build/app/outputs/flutter-apk/app-release.apk
