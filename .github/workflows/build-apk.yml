@@ -4,6 +4,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -52,8 +55,9 @@ jobs:
       - name: Build release APK
         run: flutter build apk --release
 
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: church-connect-apk
-          path: church-connect/build/app/outputs/flutter-apk/app-release.apk
+      - name: Publish APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build/app/outputs/flutter-apk/app-release.apk ../church-connect-v1.0.2.apk
+          gh release create v1.0.2 ../church-connect-v1.0.2.apk --title "Church Connect v1.0.2" --notes "Offline church member manager. Android 8.0+. Install the APK directly." || gh release upload v1.0.2 ../church-connect-v1.0.2.apk --clobber
