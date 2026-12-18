@@ -1,3 +1,5 @@
+import java.io.File
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -20,7 +22,7 @@ plugins {
 //    first. The private key must never be committed to this public repo.
 val releaseKeystorePath: String? = System.getenv("CHURCH_KEYSTORE_PATH")
 val hasReleaseKeystore =
-    !releaseKeystorePath.isNullOrBlank() && java.io.File(releaseKeystorePath).exists()
+    !releaseKeystorePath.isNullOrBlank() && File(releaseKeystorePath).exists()
 
 android {
     namespace = "com.churchconnect.manager"
@@ -54,7 +56,7 @@ android {
         }
         if (hasReleaseKeystore) {
             create("release") {
-                storeFile = java.io.File(releaseKeystorePath!!)
+                storeFile = File(releaseKeystorePath!!)
                 storePassword = System.getenv("CHURCH_KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("CHURCH_KEY_ALIAS")
                 keyPassword = System.getenv("CHURCH_KEY_PASSWORD")
