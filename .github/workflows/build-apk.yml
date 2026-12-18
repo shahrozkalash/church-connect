@@ -60,7 +60,21 @@ jobs:
             } >> "$GITHUB_ENV"
             echo "Persistent release keystore found: signing with the release key."
           else
-            echo "::warning::No CHURCH_KEYSTORE_B64 secret: signing with the per-runner debug key. Future versions will not upgrade in place over this install."
+            # No persistent release key: generate an explicit debug keystore
+            # so Gradle and the apksigner re-sign step use the SAME key at a
+            # known path (AGP's auto debug keystore is not at
+            # ~/.android/debug.keystore on current runners — CI run #41).
+            keytool -genkeypair -keystore "$RUNNER_TEMP/church-debug.jks" \
+              -storepass android -keypass android -alias androiddebugkey \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+            {
+              echo "CHURCH_KEYSTORE_PATH=$RUNNER_TEMP/church-debug.jks"
+              echo "CHURCH_KEYSTORE_PASSWORD=android"
+              echo "CHURCH_KEY_ALIAS=androiddebugkey"
+              echo "CHURCH_KEY_PASSWORD=android"
+            } >> "$GITHUB_ENV"
+            echo "::warning::No CHURCH_KEYSTORE_B64 secret: signing with a per-runner debug key. Future versions will not upgrade in place over this install."
           fi
 
       - name: Install dependencies
