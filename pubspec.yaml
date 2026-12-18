@@ -1,0 +1,27 @@
+name: church_member_manager
+description: Offline church member, family, attendance, giving and events manager.
+publish_to: 'none'
+version: 1.1.0+4
+environment:
+  # CardThemeData (used in the app theme) needs Flutter 3.27 / Dart 3.6 or newer.
+  sdk: '>=3.6.0 <4.0.0'
+  flutter: '>=3.27.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  sqflite_sqlcipher: ^3.1.0
+  path: ^1.9.0
+  path_provider: ^2.1.4
+  flutter_secure_storage: ^9.2.2
+  intl: '>=0.19.0 <1.0.0'
+  csv: ^6.0.0
+  cryptography: ^2.7.0
+  share_plus: ^10.1.4
+  file_picker: ^8.1.2
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+flutter:
+  uses-material-design: true
