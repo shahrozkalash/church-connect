@@ -118,7 +118,8 @@ jobs:
             "$BUILD_TOOLS/apksigner" sign --ks "$KS" --ks-pass "$KS_PASS" \
               --ks-key-alias "$ALIAS" --key-pass "$KEY_PASS" \
               --v1-signing-enabled true --v2-signing-enabled true \
-              --v3-signing-enabled true --out "signed-$apk" "$apk"
+              --v3-signing-enabled true --min-sdk-version 21 \
+              --out "signed-$apk" "$apk"
             mv "signed-$apk" "$apk"
             echo "Re-signed $apk with v1+v2+v3"
           done
