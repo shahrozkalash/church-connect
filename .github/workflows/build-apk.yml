@@ -78,6 +78,37 @@ jobs:
       - name: Build release APK (arm64-v8a split, smaller)
         run: flutter build apk --release --split-per-abi --target-platform android-arm64
 
+      # AGP silently drops v1 (JAR) signing when minSdk >= 24 even with
+      # enableV1Signing=true (CI run #40: v1 false, v2/v3 true), so re-sign
+      # both APKs with apksigner forcing v1+v2+v3 for maximum installer
+      # compatibility, using the same key the build used.
+      - name: Re-sign APKs with v1+v2+v3 signing
+        run: |
+          set -euo pipefail
+          BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          cp build/app/outputs/flutter-apk/app-release.apk church-connect-v1.1.0.apk
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk church-connect-v1.1.0-arm64.apk
+          if [ -n "${CHURCH_KEYSTORE_PATH:-}" ]; then
+            KS="$CHURCH_KEYSTORE_PATH"
+            KS_PASS="env:CHURCH_KEYSTORE_PASSWORD"
+            KEY_PASS="env:CHURCH_KEY_PASSWORD"
+            ALIAS="$CHURCH_KEY_ALIAS"
+          else
+            KS="$HOME/.android/debug.keystore"
+            export CHURCH_DEBUG_PASS="android"
+            KS_PASS="env:CHURCH_DEBUG_PASS"
+            KEY_PASS="env:CHURCH_DEBUG_PASS"
+            ALIAS="androiddebugkey"
+          fi
+          for apk in church-connect-v1.1.0.apk church-connect-v1.1.0-arm64.apk; do
+            "$BUILD_TOOLS/apksigner" sign --ks "$KS" --ks-pass "$KS_PASS" \
+              --ks-key-alias "$ALIAS" --key-pass "$KEY_PASS" \
+              --v1-signing-enabled true --v2-signing-enabled true \
+              --v3-signing-enabled true --out "signed-$apk" "$apk"
+            mv "signed-$apk" "$apk"
+            echo "Re-signed $apk with v1+v2+v3"
+          done
+
       # Installability gate (v1.0.2 failed fresh install on Sheroz's Oppo):
       # verify signature schemes, alignment and badging for BOTH APKs and
       # fail the build before publishing if anything is off.
@@ -86,8 +117,6 @@ jobs:
           set -euo pipefail
           BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
           echo "Using build-tools: $BUILD_TOOLS"
-          cp build/app/outputs/flutter-apk/app-release.apk church-connect-v1.1.0.apk
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk church-connect-v1.1.0-arm64.apk
           for apk in church-connect-v1.1.0.apk church-connect-v1.1.0-arm64.apk; do
             echo "===== $apk ====="
             ls -lh "$apk"
