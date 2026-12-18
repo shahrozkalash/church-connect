@@ -136,7 +136,8 @@ jobs:
             echo "===== $apk ====="
             ls -lh "$apk"
             sha256sum "$apk"
-            "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$apk" | tee verify.txt
+            unzip -l "$apk" | grep -E "META-INF/.*\.(SF|RSA|DSA|EC)" || echo "No JAR signature files in META-INF"
+            "$BUILD_TOOLS/apksigner" verify --verbose --print-certs --min-sdk-version 21 "$apk" | tee verify.txt
             grep -q "Verified using v1 scheme.*: true" verify.txt
             grep -q "Verified using v2 scheme.*: true" verify.txt
             grep -q "Verified using v3 scheme.*: true" verify.txt
