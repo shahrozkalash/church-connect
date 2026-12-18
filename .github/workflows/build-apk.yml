@@ -10,16 +10,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: church-connect
     steps:
       - name: Check out the repo
         uses: actions/checkout@v4
-
-      - name: Unpack the source
-        working-directory: .
-        run: unzip -o church-connect-source-1.0.2.zip
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -34,14 +27,41 @@ jobs:
           channel: stable
           cache: true
 
+      # The hand-written scaffold ships without the Gradle wrapper binaries;
+      # fetch the pinned Gradle 8.10.2 wrapper set.
       - name: Fetch Gradle wrapper
-        if: ${{ hashFiles('church-connect/android/gradlew') == '' }}
+        if: ${{ hashFiles('android/gradlew') == '' }}
         run: |
           cd android
           curl -fsSL -o gradlew https://raw.githubusercontent.com/gradle/gradle/v8.10.2/gradlew
           curl -fsSL -o gradlew.bat https://raw.githubusercontent.com/gradle/gradle/v8.10.2/gradlew.bat
           curl -fsSL -o gradle/wrapper/gradle-wrapper.jar https://raw.githubusercontent.com/gradle/gradle/v8.10.2/gradle/wrapper/gradle-wrapper.jar
           chmod +x gradlew
+
+      # Persistent release signing key, when the repo secrets exist.
+      # Secrets: CHURCH_KEYSTORE_B64 (base64 of the .jks), CHURCH_KEYSTORE_PASSWORD,
+      # CHURCH_KEY_ALIAS, CHURCH_KEY_PASSWORD. Without them the build falls back
+      # to the per-runner debug key (v1+v2+v3) and future versions will NOT
+      # upgrade in place over this install.
+      - name: Prepare release keystore (if secret is set)
+        env:
+          CHURCH_KEYSTORE_B64: ${{ secrets.CHURCH_KEYSTORE_B64 }}
+          CHURCH_KEYSTORE_PASSWORD: ${{ secrets.CHURCH_KEYSTORE_PASSWORD }}
+          CHURCH_KEY_ALIAS: ${{ secrets.CHURCH_KEY_ALIAS }}
+          CHURCH_KEY_PASSWORD: ${{ secrets.CHURCH_KEY_PASSWORD }}
+        run: |
+          if [ -n "$CHURCH_KEYSTORE_B64" ]; then
+            echo "$CHURCH_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/church-release.jks"
+            {
+              echo "CHURCH_KEYSTORE_PATH=$RUNNER_TEMP/church-release.jks"
+              echo "CHURCH_KEYSTORE_PASSWORD=$CHURCH_KEYSTORE_PASSWORD"
+              echo "CHURCH_KEY_ALIAS=$CHURCH_KEY_ALIAS"
+              echo "CHURCH_KEY_PASSWORD=$CHURCH_KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+            echo "Persistent release keystore found: signing with the release key."
+          else
+            echo "::warning::No CHURCH_KEYSTORE_B64 secret: signing with the per-runner debug key. Future versions will not upgrade in place over this install."
+          fi
 
       - name: Install dependencies
         run: flutter pub get
@@ -52,12 +72,40 @@ jobs:
       - name: Run tests
         run: flutter test
 
-      - name: Build release APK
+      - name: Build release APK (universal)
         run: flutter build apk --release
 
+      - name: Build release APK (arm64-v8a split, smaller)
+        run: flutter build apk --release --split-per-abi --target-platform android-arm64
+
+      # Installability gate (v1.0.2 failed fresh install on Sheroz's Oppo):
+      # verify signature schemes, alignment and badging for BOTH APKs and
+      # fail the build before publishing if anything is off.
+      - name: Verify APK signing, alignment and badging
+        run: |
+          set -euo pipefail
+          BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          echo "Using build-tools: $BUILD_TOOLS"
+          cp build/app/outputs/flutter-apk/app-release.apk church-connect-v1.1.0.apk
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk church-connect-v1.1.0-arm64.apk
+          for apk in church-connect-v1.1.0.apk church-connect-v1.1.0-arm64.apk; do
+            echo "===== $apk ====="
+            ls -lh "$apk"
+            sha256sum "$apk"
+            "$BUILD_TOOLS/apksigner" verify --verbose --print-certs "$apk" | tee verify.txt
+            grep -q "Verified using v1 scheme.*: true" verify.txt
+            grep -q "Verified using v2 scheme.*: true" verify.txt
+            grep -q "Verified using v3 scheme.*: true" verify.txt
+            "$BUILD_TOOLS/zipalign" -c -v 4 "$apk" > /dev/null && echo "zipalign: OK"
+            "$BUILD_TOOLS/aapt" dump badging "$apk" | head -5
+          done
+          echo "All APK verification checks passed."
+
+      # Publish via GitHub Releases, not Actions artifacts: the account's
+      # artifact storage quota is full of old Vydra APKs, and releases do
+      # not count against it.
       - name: Publish APK to GitHub Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp build/app/outputs/flutter-apk/app-release.apk ../church-connect-v1.0.2.apk
-          gh release create v1.0.2 ../church-connect-v1.0.2.apk --title "Church Connect v1.0.2" --notes "Offline church member manager. Android 8.0+. Install the APK directly." || gh release upload v1.0.2 ../church-connect-v1.0.2.apk --clobber
+          gh release create v1.1.0 church-connect-v1.1.0.apk church-connect-v1.1.0-arm64.apk --title "Church Connect v1.1.0" --notes "Offline church member manager. New: portable password-encrypted backup (restores on any phone), optional app lock PIN, pastoral PIN change, professional redesign, and an installability fix (v1+v2+v3 signing, verified in CI). Android 8.0+. Install church-connect-v1.1.0.apk; the -arm64 file is a smaller build for 64-bit phones." || gh release upload v1.1.0 church-connect-v1.1.0.apk church-connect-v1.1.0-arm64.apk --clobber
